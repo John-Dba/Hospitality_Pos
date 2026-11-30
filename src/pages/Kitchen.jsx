@@ -5,6 +5,7 @@ import {
   Flame,
   Inbox,
   PackagePlus,
+  Printer,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -56,6 +57,89 @@ export default function Kitchen() {
   const openRequests = stockRequests.filter((request) =>
     ['pending', 'awaiting_approval', 'approved'].includes(request.status),
   ).length;
+
+  const escapeHtml = (value) =>
+    String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+
+  const printKitchenTicket = (order) => {
+    const foodItems = order.items.filter((item) => item.category === 'Food');
+    if (foodItems.length === 0) {
+      setToast('This order has no kitchen food items.');
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+      setToast('Allow pop-ups in the browser to print the kitchen ticket.');
+      return;
+    }
+
+    const itemsHtml = foodItems.map((item) => `
+      <li>
+        <span class="quantity">${escapeHtml(item.qty)}×</span>
+        <span class="item-name">${escapeHtml(item.name)}</span>
+      </li>
+    `).join('');
+
+    printWindow.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Kitchen Ticket ${escapeHtml(order.id)}</title>
+          <style>
+            @page { size: A4 portrait; margin: 12mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #111; font-family: Arial, sans-serif; }
+            .ticket { min-height: 270mm; border: 5px solid #111; padding: 18mm; }
+            .ticket-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 4px solid #111; padding-bottom: 12px; }
+            .ticket-title { font-size: 38pt; line-height: 1; font-weight: 800; }
+            .order-id { max-width: 55%; font-size: 26pt; line-height: 1.1; text-align: right; font-weight: 800; }
+            .destination { margin: 18px 0 12px; font-size: 32pt; font-weight: 800; }
+            .waiter { margin-bottom: 16px; font-size: 16pt; }
+            ul { margin: 0; padding: 0; list-style: none; border-top: 3px solid #111; }
+            li { display: flex; align-items: center; gap: 16px; border-bottom: 3px solid #111; padding: 14px 8px; }
+            .quantity { min-width: 110px; font-size: 34pt; font-weight: 900; }
+            .item-name { font-size: 30pt; line-height: 1.05; font-weight: 800; }
+            .note { margin-top: 18px; border: 4px solid #111; padding: 14px; font-size: 24pt; font-weight: 800; }
+            .note-label { display: block; margin-bottom: 8px; font-size: 16pt; text-transform: uppercase; }
+            .footer { display: flex; justify-content: space-between; margin-top: 18px; font-size: 14pt; }
+          </style>
+        </head>
+        <body>
+          <article class="ticket">
+            <header class="ticket-header">
+              <div class="ticket-title">KITCHEN</div>
+              <div class="order-id">${escapeHtml(order.id)}</div>
+            </header>
+            <div class="destination">${escapeHtml(order.tableName)}</div>
+            <div class="waiter">Waiter: ${escapeHtml(order.waiter)}</div>
+            <ul>${itemsHtml}</ul>
+            ${order.note ? `
+              <div class="note">
+                <span class="note-label">Order note</span>
+                ${escapeHtml(order.note)}
+              </div>
+            ` : ''}
+            <footer class="footer">
+              <span>Status: ${escapeHtml(order.status)}</span>
+              <span>Ordered: ${escapeHtml(formatTime(order.createdAt))}</span>
+            </footer>
+          </article>
+        </body>
+      </html>
+    `);
+    printWindow.addEventListener('afterprint', () => printWindow.close(), { once: true });
+    printWindow.onload = () => printWindow.print();
+    printWindow.document.close();
+    printWindow.focus();
+    setToast(`Printing kitchen ticket ${order.id}.`);
+  };
 
   const submitRequest = (event) => {
     event.preventDefault();
@@ -163,13 +247,22 @@ export default function Kitchen() {
 
                       <div className="ticket-foot">
                         <span title={formatTime(order.createdAt)}>{timeAgo(order.createdAt)}</span>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => advanceOrder(order.id, column.next, user.name)}
-                        >
-                          {column.action}
-                        </button>
+                        <div className="ticket-actions">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            onClick={() => printKitchenTicket(order)}
+                          >
+                            <Printer size={14} /> Print large
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => advanceOrder(order.id, column.next, user.name)}
+                          >
+                            {column.action}
+                          </button>
+                        </div>
                       </div>
                     </article>
                   ))

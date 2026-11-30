@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, Package, PackageX } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Package, PackageX, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/DataContext';
 import { formatTime } from '../utils/format';
@@ -27,6 +27,89 @@ export default function BarOrders() {
   );
   const waitingOrders = beverageOrders.filter((order) => order.beverageStatus === 'pending');
   const approvedOrders = beverageOrders.filter((order) => order.beverageStatus === 'approved');
+
+  const escapeHtml = (value) =>
+    String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+
+  const printBarTicket = (order) => {
+    const beverages = getOrderBeverages(order);
+    if (beverages.length === 0) {
+      setToast('This order has no beverage items.');
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+      setToast('Allow pop-ups in the browser to print the bar ticket.');
+      return;
+    }
+
+    const itemsHtml = beverages.map((item) => `
+      <li>
+        <span class="quantity">${escapeHtml(item.qty)}×</span>
+        <span class="item-name">${escapeHtml(item.name)}</span>
+      </li>
+    `).join('');
+
+    printWindow.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Bar Ticket ${escapeHtml(order.id)}</title>
+          <style>
+            @page { size: A4 portrait; margin: 12mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #111; font-family: Arial, sans-serif; }
+            .ticket { min-height: 270mm; border: 5px solid #111; padding: 18mm; }
+            .ticket-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 4px solid #111; padding-bottom: 12px; }
+            .ticket-title { font-size: 38pt; line-height: 1; font-weight: 800; }
+            .order-id { max-width: 55%; font-size: 26pt; line-height: 1.1; text-align: right; font-weight: 800; }
+            .destination { margin: 18px 0 12px; font-size: 32pt; font-weight: 800; }
+            .waiter { margin-bottom: 16px; font-size: 16pt; }
+            ul { margin: 0; padding: 0; list-style: none; border-top: 3px solid #111; }
+            li { display: flex; align-items: center; gap: 16px; border-bottom: 3px solid #111; padding: 14px 8px; }
+            .quantity { min-width: 110px; font-size: 34pt; font-weight: 900; }
+            .item-name { font-size: 30pt; line-height: 1.05; font-weight: 800; }
+            .note { margin-top: 18px; border: 4px solid #111; padding: 14px; font-size: 24pt; font-weight: 800; }
+            .note-label { display: block; margin-bottom: 8px; font-size: 16pt; text-transform: uppercase; }
+            .footer { display: flex; justify-content: space-between; margin-top: 18px; font-size: 14pt; }
+          </style>
+        </head>
+        <body>
+          <article class="ticket">
+            <header class="ticket-header">
+              <div class="ticket-title">BAR</div>
+              <div class="order-id">${escapeHtml(order.id)}</div>
+            </header>
+            <div class="destination">${escapeHtml(order.tableName)}</div>
+            <div class="waiter">Waiter: ${escapeHtml(order.waiter)}</div>
+            <ul>${itemsHtml}</ul>
+            ${order.note ? `
+              <div class="note">
+                <span class="note-label">Order note</span>
+                ${escapeHtml(order.note)}
+              </div>
+            ` : ''}
+            <footer class="footer">
+              <span>Status: ${escapeHtml(order.beverageStatus)}</span>
+              <span>Ordered: ${escapeHtml(formatTime(order.createdAt))}</span>
+            </footer>
+          </article>
+        </body>
+      </html>
+    `);
+    printWindow.addEventListener('afterprint', () => printWindow.close(), { once: true });
+    printWindow.onload = () => printWindow.print();
+    printWindow.document.close();
+    printWindow.focus();
+    setToast(`Printing bar ticket ${order.id}.`);
+  };
 
   const approveOrder = (order) => {
     const result = approveBeverageOrder(order.id, user.name, user.role);
@@ -131,14 +214,23 @@ export default function BarOrders() {
                   )}
                   <div className="bar-order-actions">
                     <span className="muted">Bar approval sends the order to the Beverage Storekeeper.</span>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      title="Approve beverage order for storekeeper issue"
-                      onClick={() => approveOrder(order)}
-                    >
-                      <CheckCircle2 size={16} /> Approve beverages
-                    </button>
+                    <div className="ticket-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => printBarTicket(order)}
+                      >
+                        <Printer size={14} /> Print large
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        title="Approve beverage order for storekeeper issue"
+                        onClick={() => approveOrder(order)}
+                      >
+                        <CheckCircle2 size={16} /> Approve beverages
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
@@ -165,7 +257,7 @@ export default function BarOrders() {
           <div className="table-wrap">
             <table className="data-table">
               <thead>
-                <tr><th>Order</th><th>Table</th><th>Beverages</th><th>Waiter</th><th>Approved by</th><th>Approved at</th><th>Status</th></tr>
+                <tr><th>Order</th><th>Table</th><th>Beverages</th><th>Waiter</th><th>Approved by</th><th>Approved at</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {approvedOrders.slice(0, 10).map((order) => (
@@ -177,17 +269,27 @@ export default function BarOrders() {
                     <td>{order.beverageApprovedBy || 'Previously completed'}</td>
                     <td className="muted">{order.beverageApprovedAt ? formatTime(order.beverageApprovedAt) : '—'}</td>
                     <td>
-                      {order.status === 'completed' ? (
-                        <StatusBadge status={order.status} />
-                      ) : (
+                      <StatusBadge status={order.status} />
+                    </td>
+                    <td>
+                      <div className="ticket-actions">
                         <button
                           type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => completeOrder(order)}
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => printBarTicket(order)}
                         >
-                          Complete order
+                          <Printer size={14} /> Print large
                         </button>
-                      )}
+                        {order.status !== 'completed' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() => completeOrder(order)}
+                          >
+                            Complete order
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
