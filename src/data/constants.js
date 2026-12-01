@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   ClipboardList,
   ChefHat,
+  MessageCircle,
   BedDouble,
   CalendarCheck,
   Package,
@@ -217,6 +218,7 @@ export const ROLE_RESPONSIBILITIES = {
 
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'manager', 'waiter', 'accountant', 'food_storekeeper', 'beverage_storekeeper', 'bar_manager', 'chef', 'housekeeping', 'receptionist'] },
+  { to: '/chat', label: 'Team Chat', icon: MessageCircle, roles: ['admin', 'manager', 'waiter', 'accountant', 'food_storekeeper', 'beverage_storekeeper', 'bar_manager', 'chef', 'housekeeping', 'receptionist'] },
   { to: '/orders', label: 'Orders', icon: ClipboardList, roles: ['admin', 'manager', 'waiter', 'accountant'] },
   { to: '/room-bookings', label: 'Room Bookings', icon: CalendarCheck, roles: ['admin', 'manager', 'accountant', 'receptionist'] },
   { to: '/services', label: 'Services', icon: ClipboardList, roles: ['admin', 'manager'] },

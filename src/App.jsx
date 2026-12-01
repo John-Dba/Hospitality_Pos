@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { ProtectedRoute, RequireRole } from './components/guards';
 import BarOrders from './pages/BarOrders';
+import Chat from './pages/Chat';
 import Dashboard from './pages/Dashboard';
 import Housekeeping from './pages/Housekeeping';
 import Inventory from './pages/Inventory';
@@ -24,6 +25,14 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
+            <Route
+              path="chat"
+              element={
+                <RequireRole roles={['admin', 'manager', 'waiter', 'accountant', 'food_storekeeper', 'beverage_storekeeper', 'bar_manager', 'chef', 'housekeeping', 'receptionist']}>
+                  <Chat />
+                </RequireRole>
+              }
+            />
             <Route
               path="orders"
               element={
