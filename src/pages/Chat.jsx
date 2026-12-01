@@ -27,8 +27,21 @@ const MESSAGE_ROLES = {
   waiter: ['bar_manager', 'chef'],
   bar_manager: ['waiter', 'manager', 'accountant'],
   chef: ['waiter', 'manager', 'accountant'],
-  manager: ['bar_manager', 'chef'],
-  accountant: ['bar_manager', 'chef'],
+  manager: [
+    'admin',
+    'manager',
+    'waiter',
+    'accountant',
+    'food_storekeeper',
+    'beverage_storekeeper',
+    'bar_manager',
+    'chef',
+    'housekeeping',
+    'receptionist',
+  ],
+  accountant: ['waiter', 'bar_manager', 'chef'],
+  food_storekeeper: ['waiter'],
+  beverage_storekeeper: ['waiter'],
 };
 
 function readMessages() {
@@ -110,11 +123,17 @@ export default function Chat() {
       (contact) =>
         contact.id !== user.id &&
         contact.active !== false &&
-        canMessage(user.role, contact.role),
+        (canMessage(user.role, contact.role) ||
+          (canMessage(contact.role, user.role) &&
+            messages.some(
+              (message) => message.senderId === contact.id && message.recipientId === user.id,
+            ))),
     ),
-    [users, user.id, user.role],
+    [messages, users, user.id, user.role],
   );
   const selectedContact = contacts.find((contact) => contact.id === activeContactId) || contacts[0];
+  const canSendToSelected =
+    selectedContact && canMessage(user.role, selectedContact.role);
   const isUnread = (message) =>
     message.recipientId === user.id && !readMessageIds.includes(message.id);
   const conversation = useMemo(
@@ -276,14 +295,16 @@ export default function Chat() {
         <ShieldCheck size={16} />
         <span>
           {user.role === 'waiter'
-            ? 'You can message the kitchen or bar manager. Direct messages to managers and accountants are unavailable.'
+            ? 'You can message the kitchen or bar manager. You can receive messages from managers, administrators, accountants and storekeepers, but can only reply directly to kitchen and bar contacts.'
             : ['chef', 'bar_manager'].includes(user.role)
               ? 'You can message waiters, the manager, and the accountant.'
-              : ['manager', 'accountant'].includes(user.role)
-                ? 'You can message the kitchen and bar teams.'
-                : user.role === 'admin'
-                  ? 'You can message all active team members.'
-                  : 'Direct messages are not enabled for your role. Use Suggestions to contact management.'}
+              : ['admin', 'manager'].includes(user.role)
+                ? 'You can message all active team members.'
+                : user.role === 'accountant'
+                  ? 'You can message waiters, kitchen and bar staff. Managers and administrators can also message you.'
+                  : ['food_storekeeper', 'beverage_storekeeper'].includes(user.role)
+                    ? 'You can message waiters. Managers and administrators can also message you.'
+                    : 'Managers and administrators can message you. Use Suggestions to contact management.'}
         </span>
       </div>
 
@@ -367,21 +388,27 @@ export default function Chat() {
                 )}
               </div>
 
-              <form className="chat-composer" onSubmit={sendMessage}>
-                <label className="sr-only" htmlFor="chat-message">Write a message</label>
-                <textarea
-                  id="chat-message"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  placeholder={`Message ${selectedContact.name}…`}
-                  rows={1}
-                  maxLength={2000}
-                  required
-                />
-                <button className="btn btn-primary" type="submit" disabled={!draft.trim()}>
-                  <Send size={16} /> Send
-                </button>
-              </form>
+              {canSendToSelected ? (
+                <form className="chat-composer" onSubmit={sendMessage}>
+                  <label className="sr-only" htmlFor="chat-message">Write a message</label>
+                  <textarea
+                    id="chat-message"
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    placeholder={`Message ${selectedContact.name}…`}
+                    rows={1}
+                    maxLength={2000}
+                    required
+                  />
+                  <button className="btn btn-primary" type="submit" disabled={!draft.trim()}>
+                    <Send size={16} /> Send
+                  </button>
+                </form>
+              ) : (
+                <div className="chat-readonly-note" role="status">
+                  You can read messages from {selectedContact.name}, but your role cannot reply directly.
+                </div>
+              )}
             </>
           ) : (
             <EmptyState

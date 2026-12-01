@@ -504,6 +504,7 @@ p { color: var(--muted); }
 .chat-composer textarea { min-height: 40px; max-height: 120px; flex: 1; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 8px; outline: 0; color: var(--text); background: var(--surface-raised); font-size: 12px; }
 .chat-composer textarea:focus { border-color: var(--primary); }
 .chat-composer .btn { flex: 0 0 auto; }
+.chat-readonly-note { padding: 14px; border-top: 1px solid var(--line); color: var(--muted); background: var(--surface-raised); font-size: 10px; text-align: center; }
 .chat-conversation > .empty-state { flex: 1; }
 .suggestions-layout { display: grid; gap: 16px; }
 .suggestion-compose, .suggestion-inbox { margin: 0; }
