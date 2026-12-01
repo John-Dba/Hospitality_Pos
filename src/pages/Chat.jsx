@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, MessageCircle, Send, ShieldCheck, Lightbulb } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/DataContext';
-import { ROLE_LABELS } from '../data/constants';
+import {
+  CHAT_MESSAGES_STORAGE_KEY,
+  CHAT_READ_STORAGE_PREFIX,
+  CHAT_SUGGESTIONS_STORAGE_KEY,
+  ROLE_LABELS,
+} from '../data/constants';
 import { Avatar, EmptyState, PageHeader } from '../components/ui';
 import { formatTime } from '../utils/format';
 
-const STORAGE_KEY = 'aurora-pos-chat-messages';
-const SUGGESTIONS_KEY = 'aurora-pos-suggestions';
 const MESSAGE_ROLES = {
   admin: [
     'admin',
@@ -29,11 +32,19 @@ const MESSAGE_ROLES = {
 };
 
 function readMessages() {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY);
   if (!raw) return [];
   const messages = JSON.parse(raw);
   if (!Array.isArray(messages)) throw new Error('Stored chat messages are invalid.');
   return messages;
+}
+
+function readReadIds(userId) {
+  const raw = localStorage.getItem(`${CHAT_READ_STORAGE_PREFIX}${userId}`);
+  if (!raw) return [];
+  const ids = JSON.parse(raw);
+  if (!Array.isArray(ids)) throw new Error('Stored read receipts are invalid.');
+  return ids;
 }
 
 function readMessageState() {
@@ -52,7 +63,7 @@ function canMessage(senderRole, recipientRole) {
 }
 
 function readSuggestions() {
-  const raw = localStorage.getItem(SUGGESTIONS_KEY);
+  const raw = localStorage.getItem(CHAT_SUGGESTIONS_STORAGE_KEY);
   if (!raw) return [];
   const suggestions = JSON.parse(raw);
   if (!Array.isArray(suggestions)) throw new Error('Stored suggestions are invalid.');
@@ -72,6 +83,13 @@ export default function Chat() {
   const { users } = useAppData();
   const canReviewSuggestions = ['admin', 'manager'].includes(user.role);
   const [savedMessages, setSavedMessages] = useState(readMessageState);
+  const [readMessageIds, setReadMessageIds] = useState(() => {
+    try {
+      return readReadIds(user.id);
+    } catch {
+      return [];
+    }
+  });
   const [suggestionState, setSuggestionState] = useState(() =>
     canReviewSuggestions
       ? readSuggestionState()
@@ -96,20 +114,22 @@ export default function Chat() {
     ),
     [users, user.id, user.role],
   );
-  const activeContact = contacts.find((contact) => contact.id === activeContactId) || contacts[0];
+  const selectedContact = contacts.find((contact) => contact.id === activeContactId) || contacts[0];
+  const isUnread = (message) =>
+    message.recipientId === user.id && !readMessageIds.includes(message.id);
   const conversation = useMemo(
     () => messages
       .filter((message) =>
-        (message.senderId === user.id && message.recipientId === activeContact?.id) ||
-        (message.senderId === activeContact?.id && message.recipientId === user.id),
+        (message.senderId === user.id && message.recipientId === selectedContact?.id) ||
+        (message.senderId === selectedContact?.id && message.recipientId === user.id),
       )
       .sort((first, second) => new Date(first.createdAt) - new Date(second.createdAt)),
-    [messages, user.id, activeContact?.id],
+    [messages, user.id, selectedContact?.id],
   );
 
   useEffect(() => {
     const syncMessages = (event) => {
-      if (event.key === STORAGE_KEY || event.key === null) {
+      if (event.key === CHAT_MESSAGES_STORAGE_KEY || event.key === null) {
         try {
           setSavedMessages({ messages: readMessages(), error: '' });
         } catch {
@@ -120,12 +140,21 @@ export default function Chat() {
         }
       }
 
-      if (!canReviewSuggestions || (event.key !== SUGGESTIONS_KEY && event.key !== null)) return;
+      if (event.key === `${CHAT_READ_STORAGE_PREFIX}${user.id}` || event.key === null) {
+        try {
+          setReadMessageIds(readReadIds(user.id));
+        } catch {
+          setReadMessageIds([]);
+        }
+      }
+
+      if (!canReviewSuggestions ||
+        (event.key !== CHAT_SUGGESTIONS_STORAGE_KEY && event.key !== null)) return;
       setSuggestionState(readSuggestionState());
     };
     window.addEventListener('storage', syncMessages);
     return () => window.removeEventListener('storage', syncMessages);
-  }, [canReviewSuggestions]);
+  }, [canReviewSuggestions, user.id]);
 
   useEffect(() => {
     messageListRef.current?.scrollTo({ top: messageListRef.current.scrollHeight });
@@ -134,24 +163,52 @@ export default function Chat() {
   const sendMessage = (event) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || !activeContact || !canMessage(user.role, activeContact.role)) return;
+    if (!text || !selectedContact || !canMessage(user.role, selectedContact.role)) return;
 
     const message = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       senderId: user.id,
-      recipientId: activeContact.id,
+      recipientId: selectedContact.id,
       text,
       createdAt: new Date().toISOString(),
     };
     const nextMessages = [...messages, message];
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextMessages));
+      localStorage.setItem(CHAT_MESSAGES_STORAGE_KEY, JSON.stringify(nextMessages));
       setSavedMessages({ messages: nextMessages, error: '' });
       setDraft('');
     } catch {
       setSavedMessages((current) => ({
         ...current,
         error: 'Message could not be saved in this browser. Check available storage and try again.',
+      }));
+    }
+  };
+
+  const openConversation = (contactId) => {
+    setActiveContactId(contactId);
+    const unreadIds = messages
+      .filter(
+        (message) =>
+          message.senderId === contactId &&
+          message.recipientId === user.id &&
+          !readMessageIds.includes(message.id),
+      )
+      .map((message) => message.id);
+    if (unreadIds.length === 0) return;
+
+    const nextReadIds = [...new Set([...readMessageIds, ...unreadIds])];
+    setReadMessageIds(nextReadIds);
+    try {
+      localStorage.setItem(
+        `${CHAT_READ_STORAGE_PREFIX}${user.id}`,
+        JSON.stringify(nextReadIds),
+      );
+      window.dispatchEvent(new Event('chat-read-status-changed'));
+    } catch {
+      setSavedMessages((current) => ({
+        ...current,
+        error: 'Read status could not be saved in this browser.',
       }));
     }
   };
@@ -172,7 +229,7 @@ export default function Chat() {
 
     try {
       const nextSuggestions = [...readSuggestions(), suggestion];
-      localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(nextSuggestions));
+      localStorage.setItem(CHAT_SUGGESTIONS_STORAGE_KEY, JSON.stringify(nextSuggestions));
       if (canReviewSuggestions) {
         setSuggestionState({ suggestions: nextSuggestions, error: '' });
       }
@@ -249,19 +306,21 @@ export default function Chat() {
                     (message.senderId === contact.id && message.recipientId === user.id),
                   )
                   .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))[0];
+                const hasUnreadMessage = latestMessage && isUnread(latestMessage);
                 return (
                   <button
                     type="button"
                     key={contact.id}
-                    className={`chat-contact ${activeContact?.id === contact.id ? 'active' : ''}`}
-                    onClick={() => setActiveContactId(contact.id)}
-                    aria-pressed={activeContact?.id === contact.id}
+                    className={`chat-contact ${selectedContact?.id === contact.id ? 'active' : ''} ${hasUnreadMessage ? 'unread' : ''}`}
+                    onClick={() => openConversation(contact.id)}
+                    aria-pressed={selectedContact?.id === contact.id}
                   >
                     <Avatar name={contact.name} color={contact.color} size={38} />
                     <span className="chat-contact-meta">
                       <strong>{contact.name}</strong>
                       <small>{ROLE_LABELS[contact.role]}</small>
                       {latestMessage && <small className="chat-preview">{latestMessage.text}</small>}
+                      {hasUnreadMessage && <span className="chat-unread-label">Unread</span>}
                     </span>
                   </button>
                 );
@@ -271,13 +330,13 @@ export default function Chat() {
         </aside>
 
         <div className="chat-conversation">
-          {activeContact ? (
+          {selectedContact ? (
             <>
               <header className="chat-conversation-head">
-                <Avatar name={activeContact.name} color={activeContact.color} size={40} />
+                <Avatar name={selectedContact.name} color={selectedContact.color} size={40} />
                 <div>
-                  <strong>{activeContact.name}</strong>
-                  <small>{ROLE_LABELS[activeContact.role]}</small>
+                  <strong>{selectedContact.name}</strong>
+                  <small>{ROLE_LABELS[selectedContact.role]}</small>
                 </div>
               </header>
 
@@ -286,14 +345,15 @@ export default function Chat() {
                   <EmptyState
                     icon={MessageCircle}
                     title="Start a conversation"
-                    description={`Send a message to ${activeContact.name}.`}
+                    description={`Send a message to ${selectedContact.name}.`}
                   />
                 ) : (
                   conversation.map((message) => {
                     const isOwn = message.senderId === user.id;
+                    const unread = isUnread(message);
                     return (
-                      <div className={`chat-message-row ${isOwn ? 'own' : ''}`} key={message.id}>
-                        {!isOwn && <Avatar name={activeContact.name} color={activeContact.color} size={30} />}
+                      <div className={`chat-message-row ${isOwn ? 'own' : ''} ${unread ? 'unread' : ''}`} key={message.id}>
+                        {!isOwn && <Avatar name={selectedContact.name} color={selectedContact.color} size={30} />}
                         <div className="chat-message">
                           <p>{message.text}</p>
                           <span className="chat-message-time">
@@ -313,7 +373,7 @@ export default function Chat() {
                   id="chat-message"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
-                  placeholder={`Message ${activeContact.name}…`}
+                  placeholder={`Message ${selectedContact.name}…`}
                   rows={1}
                   maxLength={2000}
                   required

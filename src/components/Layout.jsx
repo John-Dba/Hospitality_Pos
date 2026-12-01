@@ -6,6 +6,7 @@ import {
   ChevronRight,
   LogOut,
   Menu,
+  MessageCircle,
   Moon,
   Sun,
   UtensilsCrossed,
@@ -14,26 +15,94 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAppData } from '../context/DataContext';
-import { APP_NAME, HOTEL_NAME, NAV_ITEMS, ROLE_LABELS } from '../data/constants';
+import {
+  APP_NAME,
+  CHAT_MESSAGES_STORAGE_KEY,
+  CHAT_READ_STORAGE_PREFIX,
+  HOTEL_NAME,
+  NAV_ITEMS,
+  ROLE_LABELS,
+} from '../data/constants';
 import { canAccessInventoryCategory } from '../utils/inventoryAccess';
 import { Avatar } from './ui';
 
 const STOCK_ALERT_ROLES = ['admin', 'manager', 'accountant', 'food_storekeeper', 'beverage_storekeeper'];
 const STOCK_OVERSIGHT_ROLES = ['admin', 'manager', 'accountant'];
+const readStoredMessages = () => {
+  try {
+    const raw = localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY);
+    const messages = raw ? JSON.parse(raw) : [];
+    return Array.isArray(messages) ? messages : [];
+  } catch {
+    return [];
+  }
+};
+const readStoredReadIds = (userId) => {
+  try {
+    const raw = localStorage.getItem(`${CHAT_READ_STORAGE_PREFIX}${userId}`);
+    const ids = raw ? JSON.parse(raw) : [];
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+};
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const { orders, inventory, rooms } = useAppData();
+  const { orders, inventory, rooms, users } = useAppData();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState(readStoredMessages);
+  const [readMessageIds, setReadMessageIds] = useState(() => readStoredReadIds(user.id));
+  const [incomingNotice, setIncomingNotice] = useState(null);
 
   useEffect(() => {
     setSidebarOpen(false);
     setNotifOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const readKey = `${CHAT_READ_STORAGE_PREFIX}${user.id}`;
+    const syncChatNotifications = (event) => {
+      if (event.key === CHAT_MESSAGES_STORAGE_KEY || event.key === null) {
+        const nextMessages = readStoredMessages();
+        const knownIds = new Set(chatMessages.map((message) => message.id));
+        const newlyReceived = nextMessages.filter(
+          (message) => message.recipientId === user.id && !knownIds.has(message.id),
+        );
+        if (newlyReceived.length > 0) {
+          const latest = newlyReceived[newlyReceived.length - 1];
+          const sender = users.find((account) => account.id === latest.senderId);
+          setIncomingNotice({
+            senderName: sender?.name || 'A team member',
+            text: latest.text,
+          });
+        }
+        setChatMessages(nextMessages);
+      }
+
+      if (event.key === readKey || event.key === null) {
+        setReadMessageIds(readStoredReadIds(user.id));
+      }
+    };
+    const syncReadState = () => setReadMessageIds(readStoredReadIds(user.id));
+
+    window.addEventListener('storage', syncChatNotifications);
+    window.addEventListener('chat-read-status-changed', syncReadState);
+    return () => {
+      window.removeEventListener('storage', syncChatNotifications);
+      window.removeEventListener('chat-read-status-changed', syncReadState);
+    };
+  }, [chatMessages, user.id, users]);
+
+  useEffect(() => {
+    if (!incomingNotice) return undefined;
+    const timer = setTimeout(() => setIncomingNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [incomingNotice]);
 
   const navItems = useMemo(
     () => NAV_ITEMS.filter((item) => item.roles.includes(user.role)),
@@ -74,6 +143,26 @@ export default function Layout() {
       },
     ].filter((item) => item.show);
   }, [orders, inventory, rooms, user.role]);
+
+  const messageNotifications = useMemo(
+    () => chatMessages
+      .filter(
+        (message) =>
+          message.recipientId === user.id && !readMessageIds.includes(message.id),
+      )
+      .map((message) => ({
+        ...message,
+        senderName: users.find((account) => account.id === message.senderId)?.name || 'A team member',
+      })),
+    [chatMessages, readMessageIds, user.id, users],
+  );
+  const notificationCount = alerts.length + messageNotifications.length;
+
+  const openMessages = () => {
+    setIncomingNotice(null);
+    setNotifOpen(false);
+    navigate('/chat');
+  };
 
   const handleLogout = () => {
     logout();
@@ -185,28 +274,41 @@ export default function Layout() {
                 aria-expanded={notifOpen}
               >
                 <Bell size={19} />
-                {alerts.length > 0 && <span className="notif-dot" />}
+                {notificationCount > 0 && <span className="notif-dot" />}
               </button>
               {notifOpen && (
                 <div className="notif-panel">
                   <div className="notif-head">
                     <strong>Notifications</strong>
-                    <span>{alerts.length} active</span>
+                    <span>{notificationCount} active</span>
                   </div>
-                  {alerts.length === 0 ? (
+                  {notificationCount === 0 ? (
                     <p className="notif-empty">You are all caught up.</p>
                   ) : (
-                    alerts.map((alert) => (
-                      <button
-                        key={alert.id}
-                        type="button"
-                        className="notif-item"
-                        onClick={() => navigate(alert.to)}
-                      >
-                        <span className="notif-bullet" />
-                        {alert.label}
-                      </button>
-                    ))
+                    <>
+                      {messageNotifications.map((message) => (
+                        <button
+                          key={message.id}
+                          type="button"
+                          className="notif-item unread"
+                          onClick={openMessages}
+                        >
+                          <MessageCircle size={15} className="notif-message-icon" />
+                          <span>Message from {message.senderName}: {message.text}</span>
+                        </button>
+                      ))}
+                      {alerts.map((alert) => (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          className="notif-item"
+                          onClick={() => navigate(alert.to)}
+                        >
+                          <span className="notif-bullet" />
+                          {alert.label}
+                        </button>
+                      ))}
+                    </>
                   )}
                 </div>
               )}
@@ -236,6 +338,19 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      {incomingNotice && (
+        <button
+          type="button"
+          className="incoming-message-toast"
+          onClick={openMessages}
+        >
+          <MessageCircle size={17} />
+          <span>
+            <strong>{incomingNotice.senderName} sent you a message</strong>
+            <small>{incomingNotice.text}</small>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

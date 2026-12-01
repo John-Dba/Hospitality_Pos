@@ -13,6 +13,9 @@ import {
 
 export const APP_NAME = 'Hospitality POS';
 export const HOTEL_NAME = 'Restaurant & Hotel Operations';
+export const CHAT_MESSAGES_STORAGE_KEY = 'aurora-pos-chat-messages';
+export const CHAT_SUGGESTIONS_STORAGE_KEY = 'aurora-pos-suggestions';
+export const CHAT_READ_STORAGE_PREFIX = 'aurora-pos-chat-read-';
 
 export const ROLE_LABELS = {
   admin: 'Administrator',

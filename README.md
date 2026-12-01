@@ -11,6 +11,7 @@ An educational point-of-sale workspace for learning common restaurant and hotel 
 - Show low-stock alerts to the accountant and the storekeeper responsible for that inventory category.
 - Track inventory movements, housekeeping room status, payments, reports, staff roles and team activity.
 - Use Team Chat for role-limited staff messages: waiters can contact the kitchen and bar manager; kitchen and bar staff can contact the manager and accountant. Waiters cannot message managers or accountants directly.
+- Notify recipients of new team messages through the in-app notification bell and a clickable notice; unread messages are highlighted green until their conversation is opened.
 - Let every staff role submit suggestions; only managers and administrators see the suggestion inbox in the app.
 
 ## Run locally
