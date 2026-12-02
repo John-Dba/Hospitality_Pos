@@ -12,6 +12,7 @@ import { useAppData } from '../context/DataContext';
 import { ROLE_LABELS, ROLE_RESPONSIBILITIES } from '../data/constants';
 import { Avatar, Badge, EmptyState, Modal, PageHeader } from '../components/ui';
 import { formatCurrency } from '../utils/format';
+import { processProfilePicture } from '../utils/profilePicture';
 
 const ROLE_TONES = {
   admin: 'violet',
@@ -33,6 +34,7 @@ const EMPTY_FORM = {
   phone: '',
   password: '',
   role: 'waiter',
+  profilePicture: '',
 };
 
 export default function Users() {
@@ -76,10 +78,28 @@ export default function Users() {
   const updateField = (field, value) =>
     setForm((current) => ({ ...current, [field]: value }));
 
+  const handleProfilePicture = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const profilePicture = await processProfilePicture(file);
+      setForm((current) => ({ ...current, profilePicture }));
+      setFormError('');
+    } catch (error) {
+      setFormError(error.message);
+      input.value = '';
+    }
+  };
+
   const submitUser = (event) => {
     event.preventDefault();
     if (!form.name.trim() || !form.username.trim() || !form.password) {
       setFormError('Name, username and password are required.');
+      return;
+    }
+    if (!form.profilePicture) {
+      setFormError('A profile picture is required for every new employee.');
       return;
     }
     const exists = users.some(
@@ -96,6 +116,7 @@ export default function Users() {
       phone: form.phone.trim(),
       password: form.password,
       role: form.role,
+      profilePicture: form.profilePicture,
       color: '#6366f1',
     }, user.name);
     setModalOpen(false);
@@ -210,7 +231,7 @@ export default function Users() {
                     <tr key={account.id}>
                       <td>
                         <div className="user-cell">
-                          <Avatar name={account.name} color={account.color} size={38} />
+                          <Avatar name={account.name} color={account.color} profilePicture={account.profilePicture} size={38} />
                           <div>
                             <strong>
                               {account.name}
@@ -384,6 +405,19 @@ export default function Users() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="field">
+              <span>Profile picture <span className="required-note">Required</span></span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                required={!form.profilePicture}
+                onChange={handleProfilePicture}
+              />
+              <small className="field-hint">JPEG, PNG or WebP, up to 5 MB.</small>
+              {form.profilePicture && (
+                <Avatar name={form.name || 'New employee'} profilePicture={form.profilePicture} size={56} />
+              )}
             </label>
           </div>
 

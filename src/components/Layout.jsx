@@ -214,7 +214,7 @@ export default function Layout() {
 
         <div className="sidebar-footer">
           <div className="sidebar-user">
-            <Avatar name={user.name} color={user.color} size={38} />
+            <Avatar name={user.name} color={user.color} profilePicture={user.profilePicture} size={38} />
             <div className="sidebar-user-meta">
               <strong>{user.name}</strong>
               <small>{ROLE_LABELS[user.role]}</small>
@@ -325,7 +325,7 @@ export default function Layout() {
             </button>
 
             <Link to="/settings" className="user-chip" title="Open settings">
-              <Avatar name={user.name} color={user.color} size={34} />
+              <Avatar name={user.name} color={user.color} profilePicture={user.profilePicture} size={34} />
               <span>
                 <strong>{user.name.split(' ')[0]}</strong>
                 <small>{ROLE_LABELS[user.role]}</small>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Info,
   Moon,
@@ -14,6 +15,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useAppData } from '../context/DataContext';
 import { APP_NAME, ROLE_LABELS, ROLE_RESPONSIBILITIES } from '../data/constants';
 import { Avatar, Badge, PageHeader } from '../components/ui';
+import { processProfilePicture } from '../utils/profilePicture';
 
 export default function Settings() {
   const { user, updateProfile } = useAuth();
@@ -25,8 +27,11 @@ export default function Settings() {
     email: user.email || '',
     phone: user.phone || '',
   });
+  const [selectedProfilePicture, setSelectedProfilePicture] = useState('');
+  const [pictureError, setPictureError] = useState('');
   const [toast, setToast] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const pictureInputRef = useRef(null);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -42,6 +47,28 @@ export default function Settings() {
       phone: form.phone.trim(),
     });
     setToast('Profile updated successfully.');
+  };
+
+  const handleProfilePicture = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const profilePicture = await processProfilePicture(file);
+      setSelectedProfilePicture(profilePicture);
+      setPictureError('');
+      input.value = '';
+    } catch (error) {
+      setPictureError(error.message);
+      input.value = '';
+    }
+  };
+
+  const saveProfilePicture = () => {
+    if (!selectedProfilePicture) return;
+    updateProfile({ profilePicture: selectedProfilePicture });
+    setSelectedProfilePicture('');
+    setToast('Profile picture updated successfully.');
   };
 
   const handleReset = () => {
@@ -109,13 +136,48 @@ export default function Settings() {
             </div>
           </div>
           <div className="profile-head">
-            <Avatar name={user.name} color={user.color} size={52} />
+            <div className="profile-picture-control">
+              <button
+                type="button"
+                className="profile-picture-button"
+                onClick={() => pictureInputRef.current?.click()}
+                aria-label="Choose a profile picture"
+                title="Choose a profile picture"
+              >
+                <Avatar
+                  name={user.name}
+                  color={user.color}
+                  profilePicture={selectedProfilePicture || user.profilePicture}
+                  size={56}
+                />
+                <span className="profile-picture-camera"><Camera size={15} /></span>
+              </button>
+              <input
+                ref={pictureInputRef}
+                className="visually-hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleProfilePicture}
+                tabIndex={-1}
+                aria-label="Choose a JPEG, PNG or WebP profile picture"
+              />
+            </div>
             <div>
               <strong>{user.name}</strong>
               <small>@{user.username} · {ROLE_LABELS[user.role]}</small>
+              <small>Click your photo to choose a new one.</small>
             </div>
             <Badge tone="violet">{ROLE_LABELS[user.role]}</Badge>
           </div>
+          {pictureError && <div className="form-error" role="alert">{pictureError}</div>}
+          {selectedProfilePicture && (
+            <div className="profile-picture-actions">
+              <span>Preview selected photo</span>
+              <button type="button" className="btn btn-primary" onClick={saveProfilePicture}>
+                Change profile picture
+              </button>
+            </div>
+          )}
           <form onSubmit={saveProfile} className="settings-form">
             <div className="form-grid">
               <label className="field">

@@ -13,8 +13,10 @@ export function AuthProvider({ children }) {
       const raw = localStorage.getItem(STORAGE_KEY);
       const savedUser = raw ? JSON.parse(raw) : null;
       if (!savedUser) return null;
+      const account = users.find((candidate) => candidate.id === savedUser.id);
       return {
         ...savedUser,
+        profilePicture: account?.profilePicture || savedUser.profilePicture,
         role: savedUser.role === 'storekeeper' ? 'food_storekeeper' : savedUser.role,
         ...(typeof savedUser.email === 'string' &&
         savedUser.email.toLowerCase().endsWith('@aurora.com')
@@ -28,7 +30,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     try {
-      if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+      if (user) {
+        const sessionUser = { ...user };
+        delete sessionUser.profilePicture;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionUser));
+      }
       else localStorage.removeItem(STORAGE_KEY);
     } catch {
       /* ignore */
@@ -59,6 +65,7 @@ export function AuthProvider({ children }) {
         email: account.email,
         phone: account.phone,
         color: account.color,
+        profilePicture: account.profilePicture,
       });
       return { ok: true };
     };

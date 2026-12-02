@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { initials } from '../utils/format';
 
-export function Avatar({ name, color = '#6366f1', size = 40 }) {
+export function Avatar({ name, color = '#6366f1', profilePicture, size = 40 }) {
   return (
     <span
       className="avatar"
@@ -14,7 +14,7 @@ export function Avatar({ name, color = '#6366f1', size = 40 }) {
       }}
       aria-hidden="true"
     >
-      {initials(name)}
+      {profilePicture ? <img src={profilePicture} alt="" /> : initials(name)}
     </span>
   );
 }

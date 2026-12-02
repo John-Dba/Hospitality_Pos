@@ -336,7 +336,7 @@ export default function Chat() {
                     onClick={() => openConversation(contact.id)}
                     aria-pressed={selectedContact?.id === contact.id}
                   >
-                    <Avatar name={contact.name} color={contact.color} size={38} />
+                    <Avatar name={contact.name} color={contact.color} profilePicture={contact.profilePicture} size={38} />
                     <span className="chat-contact-meta">
                       <strong>{contact.name}</strong>
                       <small>{ROLE_LABELS[contact.role]}</small>
@@ -354,7 +354,7 @@ export default function Chat() {
           {selectedContact ? (
             <>
               <header className="chat-conversation-head">
-                <Avatar name={selectedContact.name} color={selectedContact.color} size={40} />
+                <Avatar name={selectedContact.name} color={selectedContact.color} profilePicture={selectedContact.profilePicture} size={40} />
                 <div>
                   <strong>{selectedContact.name}</strong>
                   <small>{ROLE_LABELS[selectedContact.role]}</small>
@@ -374,7 +374,7 @@ export default function Chat() {
                     const unread = isUnread(message);
                     return (
                       <div className={`chat-message-row ${isOwn ? 'own' : ''} ${unread ? 'unread' : ''}`} key={message.id}>
-                        {!isOwn && <Avatar name={selectedContact.name} color={selectedContact.color} size={30} />}
+                        {!isOwn && <Avatar name={selectedContact.name} color={selectedContact.color} profilePicture={selectedContact.profilePicture} size={30} />}
                         <div className="chat-message">
                           <p>{message.text}</p>
                           <span className="chat-message-time">
@@ -481,7 +481,11 @@ export default function Chat() {
                     .map((item) => (
                       <article className="suggestion-item" key={item.id}>
                         <div className="suggestion-author">
-                          <Avatar name={item.senderName} size={34} />
+                          <Avatar
+                            name={item.senderName}
+                            profilePicture={users.find((account) => account.name === item.senderName)?.profilePicture}
+                            size={34}
+                          />
                           <div>
                             <strong>{item.senderName}</strong>
                             <small>{ROLE_LABELS[item.senderRole] || 'Team member'} · {formatTime(item.createdAt)}</small>
