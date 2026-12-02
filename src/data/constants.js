@@ -154,6 +154,7 @@ export const ROLE_RESPONSIBILITIES = {
   ],
   accountant: [
     'Approves or rejects kitchen supply requests before requested stock can be issued.',
+    'Approves payment for completed restaurant orders and room bookings.',
     'Checks sales and payment records produced by the POS system.',
     'Records and reconciles cash, card and other payment transactions.',
     'Prepares daily, weekly or monthly sales and financial reports.',

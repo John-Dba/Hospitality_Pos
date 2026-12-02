@@ -167,7 +167,10 @@ export function DataProvider({ children }) {
         };
       });
 
-    const setOrderPayment = (id, payment, actor = 'System') => {
+    const setOrderPayment = (id, payment, actor, role) => {
+      if (role !== 'accountant') {
+        return { success: false, error: 'Only an accountant can approve order payment.' };
+      }
       const order = data.orders.find((entry) => entry.id === id);
       if (!order) return { success: false, error: 'This order no longer exists.' };
       if (payment === 'paid' && order.status !== 'completed') {

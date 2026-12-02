@@ -175,7 +175,7 @@ export default function Orders() {
   };
 
   const markPaid = (order) => {
-    const result = setOrderPayment(order.id, 'paid', user.name);
+    const result = setOrderPayment(order.id, 'paid', user.name, user.role);
     if (!result.success) {
       setToast(result.error);
       return;
@@ -201,7 +201,7 @@ export default function Orders() {
     <>
       <PageHeader
         title="Orders"
-        subtitle="Create orders, track preparation and record payments."
+        subtitle="Create orders, track preparation and record payments. Accountants approve payment after an order is complete."
         actions={
           canCreate && (
             <button type="button" className="btn btn-primary" onClick={openNewOrder}>
@@ -268,6 +268,7 @@ export default function Orders() {
               <tbody>
                 {filtered.map((order) => {
                   const next = NEXT_STATUS[order.status];
+                  const canApprovePayment = canPay && order.status === 'completed';
                   return (
                     <tr key={order.id}>
                       <td><strong>{order.id}</strong></td>
@@ -311,14 +312,22 @@ export default function Orders() {
                               <CheckCircle2 size={16} />
                             </button>
                           )}
-                          {canPay && order.status === 'completed' && order.payment === 'unpaid' && (
+                          {order.payment === 'unpaid' && (
                             <button
                               type="button"
-                              className="icon-btn icon-btn-success"
-                              title="Mark as paid"
+                              className={`btn btn-sm ${canApprovePayment ? 'btn-primary' : 'btn-ghost'}`}
+                              disabled={!canApprovePayment}
+                              title={
+                                canApprovePayment
+                                  ? 'Approve payment'
+                                  : canPay
+                                    ? 'Payment approval is available after order completion'
+                                    : 'Only accountants can approve payment'
+                              }
+                              aria-label={`Approve payment for ${order.id}`}
                               onClick={() => markPaid(order)}
                             >
-                              <CreditCard size={16} />
+                              <CreditCard size={15} /> Approve payment
                             </button>
                           )}
                         </div>
